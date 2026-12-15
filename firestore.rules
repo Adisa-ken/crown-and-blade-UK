@@ -1,0 +1,389 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Health check document for client connectivity test
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Shared security helpers
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'kadisa2030@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Entity validation blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'phone', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidShopSettings(data) {
+      return data.keys().hasAll(['services', 'staff', 'openingHours', 'closedDays', 'blockedDates', 'depositPercentage']) &&
+        data.keys().hasOnly([
+          'services',
+          'staff',
+          'openingHours',
+          'closedDays',
+          'blockedDates',
+          'depositPercentage',
+          'allowPayOnArrival',
+          'accentColor',
+          'reminderTemplates'
+        ]) &&
+        data.services is list && data.services.size() <= 50 &&
+        data.staff is list && data.staff.size() <= 50 &&
+        data.openingHours is map &&
+        data.closedDays is list && data.closedDays.size() <= 7 &&
+        data.blockedDates is list && data.blockedDates.size() <= 365 &&
+        data.depositPercentage is number && data.depositPercentage >= 0 && data.depositPercentage <= 100 &&
+        (!('allowPayOnArrival' in data) || data.allowPayOnArrival is bool) &&
+        (!('accentColor' in data) || (data.accentColor is string && data.accentColor.size() <= 200)) &&
+        (!('reminderTemplates' in data) || data.reminderTemplates is map);
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'id',
+          'code',
+          'serviceId',
+          'serviceName',
+          'servicePrice',
+          'durationMinutes',
+          'barberId',
+          'barberName',
+          'date',
+          'time',
+          'customerName',
+          'customerPhone',
+          'customerUid',
+          'depositAmount',
+          'paystackRef',
+          'status',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'code',
+          'serviceId',
+          'serviceName',
+          'servicePrice',
+          'durationMinutes',
+          'barberId',
+          'barberName',
+          'date',
+          'time',
+          'customerName',
+          'customerPhone',
+          'customerUid',
+          'customerEmail',
+          'depositAmount',
+          'paystackRef',
+          'status',
+          'checkedInAt',
+          'refundStatus',
+          'refundReason',
+          'refundBankDetails',
+          'refundRequestedAt',
+          'refundResolvedAt',
+          'refundAdminNote',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.code is string && data.code.size() >= 2 && data.code.size() <= 32 &&
+        isValidId(data.serviceId) &&
+        data.serviceName is string && data.serviceName.size() >= 1 && data.serviceName.size() <= 120 &&
+        data.servicePrice is number && data.servicePrice >= 0 &&
+        data.durationMinutes is number && data.durationMinutes > 0 && data.durationMinutes <= 600 &&
+        isValidId(data.barberId) &&
+        data.barberName is string && data.barberName.size() >= 1 && data.barberName.size() <= 120 &&
+        data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && data.date.size() <= 16 &&
+        data.time is string && data.time.matches('^[0-9]{2}:[0-9]{2}$') && data.time.size() <= 10 &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+        data.customerPhone is string && data.customerPhone.size() >= 3 && data.customerPhone.size() <= 40 &&
+        isValidId(data.customerUid) &&
+        (!('customerEmail' in data) || (data.customerEmail is string && data.customerEmail.size() <= 160)) &&
+        data.depositAmount is number && data.depositAmount >= 0 &&
+        data.paystackRef is string && data.paystackRef.size() >= 1 && data.paystackRef.size() <= 128 &&
+        data.status in ['confirmed', 'completed', 'no-show', 'cancelled'] &&
+        (!('checkedInAt' in data) || (data.checkedInAt is string && data.checkedInAt.size() <= 64)) &&
+        (!('refundStatus' in data) || data.refundStatus in ['none', 'requested', 'refunded', 'rejected']) &&
+        (!('refundReason' in data) || (data.refundReason is string && data.refundReason.size() <= 300)) &&
+        (!('refundBankDetails' in data) || (data.refundBankDetails is string && data.refundBankDetails.size() <= 300)) &&
+        (!('refundRequestedAt' in data) || (data.refundRequestedAt is string && data.refundRequestedAt.size() <= 64)) &&
+        (!('refundResolvedAt' in data) || (data.refundResolvedAt is string && data.refundResolvedAt.size() <= 64)) &&
+        (!('refundAdminNote' in data) || (data.refundAdminNote is string && data.refundAdminNote.size() <= 400)) &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidBookedSlot(data) {
+      return data.keys().hasAll(['bookingId', 'barberId', 'date', 'time', 'durationMinutes', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['bookingId', 'barberId', 'date', 'time', 'durationMinutes', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.bookingId) &&
+        isValidId(data.barberId) &&
+        data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && data.date.size() <= 16 &&
+        data.time is string && data.time.matches('^[0-9]{2}:[0-9]{2}$') && data.time.size() <= 10 &&
+        data.durationMinutes is number && data.durationMinutes > 0 && data.durationMinutes <= 600 &&
+        data.status in ['confirmed', 'completed', 'no-show', 'cancelled'] &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['id', 'bookingId', 'customerUid', 'sender', 'senderName', 'text', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'bookingId', 'customerUid', 'sender', 'senderName', 'text', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.bookingId) &&
+        isValidId(data.customerUid) &&
+        data.sender in ['customer', 'barber'] &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidReminderLog(data) {
+      return data.keys().hasAll([
+          'id',
+          'bookingId',
+          'bookingCode',
+          'customerUid',
+          'customerName',
+          'customerPhone',
+          'type',
+          'channel',
+          'message',
+          'scheduledFor',
+          'sent'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'bookingId',
+          'bookingCode',
+          'customerUid',
+          'customerName',
+          'customerPhone',
+          'type',
+          'channel',
+          'message',
+          'scheduledFor',
+          'sent'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.bookingId) &&
+        data.bookingCode is string && data.bookingCode.size() >= 2 && data.bookingCode.size() <= 32 &&
+        isValidId(data.customerUid) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+        data.customerPhone is string && data.customerPhone.size() >= 3 && data.customerPhone.size() <= 40 &&
+        data.type in ['24h_before', '2h_before', 'thank_you'] &&
+        data.channel in ['WhatsApp', 'SMS'] &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 1000 &&
+        data.scheduledFor is string && data.scheduledFor.size() <= 64 &&
+        data.sent is bool;
+    }
+
+    // 1. User Profiles (PII protected)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isOwner(userId) &&
+        isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().email == request.auth.token.email;
+      allow update: if isOwner(userId) &&
+        isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'phone', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // 2. Admins registry
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list, create, update, delete: if isAdmin();
+    }
+
+    // 3. Shop Settings (public read for booking menu; admin write only)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidId(settingId) && isValidShopSettings(incoming());
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    // 4. Bookings (PII isolated to booking owner UID or shop admin)
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && (
+        isAdmin() ||
+        (isSignedIn() && isVerifiedUser() && existing().customerUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && isVerifiedUser() && resource.data.customerUid == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+        isVerifiedUser() &&
+        isValidId(bookingId) &&
+        isValidBooking(incoming()) &&
+        incoming().id == bookingId &&
+        (isAdmin() || (incoming().customerUid == request.auth.uid && incoming().status == 'confirmed'));
+      allow update: if isSignedIn() &&
+        isVerifiedUser() &&
+        isValidId(bookingId) &&
+        isValidBooking(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().code == existing().code &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().customerUid == existing().customerUid &&
+        (
+          isAdmin() ||
+          (
+            existing().customerUid == request.auth.uid &&
+            existing().status == 'confirmed' &&
+            (
+              (incoming().diff(existing()).affectedKeys().hasOnly(['date', 'time', 'updatedAt']) && incoming().status == existing().status) ||
+              (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) && incoming().status == 'cancelled') ||
+              (incoming().diff(existing()).affectedKeys().hasOnly(['checkedInAt', 'updatedAt']) && incoming().status == existing().status) ||
+              (incoming().diff(existing()).affectedKeys().hasOnly(['refundStatus', 'refundReason', 'refundBankDetails', 'refundRequestedAt', 'updatedAt']) && incoming().refundStatus == 'requested')
+            )
+          )
+        );
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    // 5. Public non-PII slot availability records
+    match /booked_slots/{slotId} {
+      allow get, list: if true;
+      allow create: if isSignedIn() &&
+        isVerifiedUser() &&
+        isValidId(slotId) &&
+        isValidBookedSlot(incoming()) &&
+        incoming().bookingId == slotId &&
+        exists(/databases/$(database)/documents/bookings/$(slotId)) &&
+        (isAdmin() || get(/databases/$(database)/documents/bookings/$(slotId)).data.customerUid == request.auth.uid);
+      allow update: if isSignedIn() &&
+        isVerifiedUser() &&
+        isValidId(slotId) &&
+        isValidBookedSlot(incoming()) &&
+        incoming().bookingId == existing().bookingId &&
+        incoming().createdAt == existing().createdAt &&
+        exists(/databases/$(database)/documents/bookings/$(slotId)) &&
+        (
+          isAdmin() ||
+          (
+            get(/databases/$(database)/documents/bookings/$(slotId)).data.customerUid == request.auth.uid &&
+            existing().status == 'confirmed' &&
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['date', 'time', 'updatedAt']) ||
+              (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) && incoming().status == 'cancelled')
+            )
+          )
+        );
+      allow delete: if isAdmin() && isValidId(slotId);
+    }
+
+    // 6. Live Chat Messages between customer and barber
+    match /messages/{messageId} {
+      allow get: if isValidId(messageId) && (
+        isAdmin() ||
+        (isSignedIn() && isVerifiedUser() && existing().customerUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && isVerifiedUser() && resource.data.customerUid == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+        isVerifiedUser() &&
+        isValidId(messageId) &&
+        isValidChatMessage(incoming()) &&
+        incoming().id == messageId &&
+        exists(/databases/$(database)/documents/bookings/$(incoming().bookingId)) &&
+        (
+          isAdmin() ||
+          (
+            incoming().customerUid == request.auth.uid &&
+            incoming().sender == 'customer' &&
+            get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.customerUid == request.auth.uid
+          )
+        );
+      allow update, delete: if isAdmin() && isValidId(messageId);
+    }
+
+    // 7. Scheduled Automated Reminders
+    match /reminders/{reminderId} {
+      allow get: if isValidId(reminderId) && (
+        isAdmin() ||
+        (isSignedIn() && isVerifiedUser() && existing().customerUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && isVerifiedUser() && resource.data.customerUid == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+        isVerifiedUser() &&
+        isValidId(reminderId) &&
+        isValidReminderLog(incoming()) &&
+        incoming().id == reminderId &&
+        exists(/databases/$(database)/documents/bookings/$(incoming().bookingId)) &&
+        (
+          isAdmin() ||
+          (
+            incoming().customerUid == request.auth.uid &&
+            incoming().sent == false &&
+            get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.customerUid == request.auth.uid
+          )
+        );
+      allow update: if isAdmin() &&
+        isValidId(reminderId) &&
+        isValidReminderLog(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().bookingId == existing().bookingId &&
+        incoming().customerUid == existing().customerUid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['sent']);
+      allow delete: if isAdmin() && isValidId(reminderId);
+    }
+  }
+}

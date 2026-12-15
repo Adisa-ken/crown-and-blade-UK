@@ -1,0 +1,175 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Google user profile for customers and shop owners.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "ShopSettings": {
+      "title": "ShopSettings",
+      "description": "White-label barbershop configuration including services, staff, hours, and gradient accent theme.",
+      "type": "object",
+      "properties": {
+        "services": { "type": "array" },
+        "staff": { "type": "array" },
+        "openingHours": { "type": "object" },
+        "closedDays": { "type": "array" },
+        "blockedDates": { "type": "array" },
+        "depositPercentage": { "type": "number" },
+        "allowPayOnArrival": { "type": "boolean" },
+        "accentColor": { "type": "string", "maxLength": 200 },
+        "reminderTemplates": { "type": "object" }
+      },
+      "required": ["services", "staff", "openingHours", "closedDays", "blockedDates", "depositPercentage"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Customer haircut or grooming appointment record with payment, check-in, and refund state.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "code": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "serviceId": { "type": "string", "maxLength": 128 },
+        "serviceName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "servicePrice": { "type": "number" },
+        "durationMinutes": { "type": "number" },
+        "barberId": { "type": "string", "maxLength": 128 },
+        "barberName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 16 },
+        "time": { "type": "string", "pattern": "^[0-9]{2}:[0-9]{2}$", "maxLength": 10 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerPhone": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "customerUid": { "type": "string", "maxLength": 128 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "depositAmount": { "type": "number" },
+        "paystackRef": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["confirmed", "completed", "no-show", "cancelled"] },
+        "checkedInAt": { "type": "string", "maxLength": 64 },
+        "refundStatus": { "type": "string", "enum": ["none", "requested", "refunded", "rejected"] },
+        "refundReason": { "type": "string", "maxLength": 300 },
+        "refundBankDetails": { "type": "string", "maxLength": 300 },
+        "refundRequestedAt": { "type": "string", "maxLength": 64 },
+        "refundResolvedAt": { "type": "string", "maxLength": 64 },
+        "refundAdminNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "code",
+        "serviceId",
+        "serviceName",
+        "servicePrice",
+        "durationMinutes",
+        "barberId",
+        "barberName",
+        "date",
+        "time",
+        "customerName",
+        "customerPhone",
+        "customerUid",
+        "depositAmount",
+        "paystackRef",
+        "status",
+        "createdAt"
+      ]
+    },
+    "BookedSlot": {
+      "title": "BookedSlot",
+      "description": "Publicly readable non-PII slot occupancy entry to prevent double-booking.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "barberId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 16 },
+        "time": { "type": "string", "maxLength": 10 },
+        "durationMinutes": { "type": "number" },
+        "status": { "type": "string", "enum": ["confirmed", "completed", "no-show", "cancelled"] },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["bookingId", "barberId", "date", "time", "durationMinutes", "status", "createdAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "In-app chat message between customer and barber tied to a specific booking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "bookingId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "customerUid": { "type": "string", "maxLength": 128 },
+        "sender": { "type": "string", "enum": ["customer", "barber"] },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "bookingId", "customerUid", "sender", "senderName", "text", "createdAt"]
+    },
+    "ReminderLog": {
+      "title": "ReminderLog",
+      "description": "Scheduled 24h, 2h, and thank-you notification payload.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "bookingId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "bookingCode": { "type": "string", "maxLength": 32 },
+        "customerUid": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "type": { "type": "string", "enum": ["24h_before", "2h_before", "thank_you"] },
+        "channel": { "type": "string", "enum": ["WhatsApp", "SMS"] },
+        "message": { "type": "string", "maxLength": 1000 },
+        "scheduledFor": { "type": "string", "maxLength": 64 },
+        "sent": { "type": "boolean" }
+      },
+      "required": [
+        "id",
+        "bookingId",
+        "bookingCode",
+        "customerUid",
+        "customerName",
+        "customerPhone",
+        "type",
+        "channel",
+        "message",
+        "scheduledFor",
+        "sent"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles indexed by Firebase Auth UID."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/ShopSettings" },
+      "description": "Shop settings document (typically settings/shop)."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Customer bookings protected by customerUid or shop admin access."
+    },
+    "/booked_slots/{slotId}": {
+      "schema": { "$ref": "#/entities/BookedSlot" },
+      "description": "Non-PII slot occupancy records used for live availability checking."
+    },
+    "/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Live chat messages between customers and barbers."
+    },
+    "/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/ReminderLog" },
+      "description": "Scheduled automated appointment reminders."
+    }
+  }
+}
